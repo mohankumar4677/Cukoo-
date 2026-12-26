@@ -24,6 +24,8 @@ export class PlayingState {
     this.blueprintTracer = null;
     this.temperatureCycle = null;
     this.hud = new GameplayHUD();
+    this.timeLimit = 90;
+    this.requiredAccuracy = 70;
     this.scaleMinusRect = { x: LOGICAL_WIDTH - 240, y: 24, w: 36, h: 32 };
     this.scalePlusRect = { x: LOGICAL_WIDTH - 104, y: 24, w: 36, h: 32 };
   }
@@ -33,6 +35,8 @@ export class PlayingState {
 
     this.level = payload.level ?? 1;
     this.elapsed = 0;
+    this.timeLimit = this.level === 1 ? 90 : 75;
+    this.requiredAccuracy = this.level === 1 ? 70 : 80;
     this.nearbyStation = null;
     this.activePantograph = null;
 
@@ -163,9 +167,26 @@ export class PlayingState {
       hoveringInteractive = true;
     }
 
+    if (this.elapsed >= this.timeLimit) {
+      stateManager.setState(GAME_STATES.GAME_OVER, { level: this.level });
+      return;
+    }
+
+    if (
+      this.blueprintTracer.totalTraceTicks > 40 &&
+      this.blueprintTracer.accuracy < 40
+    ) {
+      stateManager.setState(GAME_STATES.GAME_OVER, { level: this.level });
+      return;
+    }
+
     if (this.blueprintTracer.completed) {
       this.app.audio.playChime();
-      stateManager.setState(GAME_STATES.WIN, { level: this.level });
+      if (this.blueprintTracer.accuracy >= this.requiredAccuracy) {
+        stateManager.setState(GAME_STATES.WIN, { level: this.level });
+      } else {
+        stateManager.setState(GAME_STATES.GAME_OVER, { level: this.level });
+      }
       return;
     }
 
@@ -210,6 +231,23 @@ export class PlayingState {
 
     this.player.render(ctx);
     this.hud.render(ctx, this);
+
+    if (this.level === 1 && this.elapsed < 12) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(24, 14, 8, 0.84)';
+      ctx.fillRect(LOGICAL_WIDTH / 2 - 280, LOGICAL_HEIGHT - 54, 560, 34);
+      ctx.strokeStyle = THEME.brassMid;
+      ctx.strokeRect(LOGICAL_WIDTH / 2 - 280, LOGICAL_HEIGHT - 54, 560, 34);
+      ctx.fillStyle = THEME.parchment;
+      ctx.font = '14px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(
+        'Tutorial: Drag node T along the miniature blueprint (Req. Accuracy: 70%, Time: 90s)',
+        LOGICAL_WIDTH / 2,
+        LOGICAL_HEIGHT - 32
+      );
+      ctx.restore();
+    }
   }
 
   _drawPantographLinkage(ctx, st) {

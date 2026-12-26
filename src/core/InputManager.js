@@ -41,8 +41,16 @@ export class InputManager {
       this.pointer.down = false;
     };
 
+    this._onBlur = () => {
+      this.keysDown.clear();
+      this.keysPressed.clear();
+      this.pointer.down = false;
+      this.pointer.justPressed = false;
+    };
+
     window.addEventListener('keydown', this._onKeyDown);
     window.addEventListener('keyup', this._onKeyUp);
+    window.addEventListener('blur', this._onBlur);
     canvas.addEventListener('pointermove', this._onPointerMove);
     canvas.addEventListener('pointerdown', this._onPointerDown);
     window.addEventListener('pointerup', this._onPointerUp);
@@ -71,6 +79,7 @@ export class InputManager {
   destroy() {
     window.removeEventListener('keydown', this._onKeyDown);
     window.removeEventListener('keyup', this._onKeyUp);
+    window.removeEventListener('blur', this._onBlur);
     this.canvas.removeEventListener('pointermove', this._onPointerMove);
     this.canvas.removeEventListener('pointerdown', this._onPointerDown);
     window.removeEventListener('pointerup', this._onPointerUp);

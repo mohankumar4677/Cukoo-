@@ -49,6 +49,9 @@ export class StateManager {
     if (this.currentState && typeof this.currentState.exit === 'function') {
       this.currentState.exit();
     }
+    if (this.context && this.context.input) {
+      this.context.input.endFrame();
+    }
     this.currentStateName = name;
     this.currentState = this.states.get(name);
     if (typeof this.currentState.enter === 'function') {

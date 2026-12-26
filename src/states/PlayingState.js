@@ -62,7 +62,7 @@ export class PlayingState {
       pivotX: LOGICAL_WIDTH / 2,
       pivotY: 106,
       length: 145,
-      speed: 1.8,
+      speed: this.level >= 2 ? 2.3 : 1.8,
     });
 
     this.blueprintTracer = new BlueprintTracer(this.level, 485, 390);

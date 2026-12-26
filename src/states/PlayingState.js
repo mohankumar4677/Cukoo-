@@ -1,8 +1,9 @@
 import { GAME_STATES, LOGICAL_WIDTH, LOGICAL_HEIGHT, THEME } from '../config.js';
 import { Player } from '../entities/Player.js';
+import { Pantograph } from '../mechanics/Pantograph.js';
 import { Collision } from '../physics/Collision.js';
 import { AtticEnvironment } from '../rendering/AtticEnvironment.js';
-import { drawGear } from '../rendering/WorkshopTheme.js';
+import { drawBrassButton } from '../rendering/WorkshopTheme.js';
 
 export class PlayingState {
   constructor(app) {
@@ -15,6 +16,9 @@ export class PlayingState {
     this.solidObjects = [];
     this.nearbyStation = null;
     this.activePantograph = null;
+    this.pantograph = null;
+    this.scaleMinusRect = { x: LOGICAL_WIDTH - 240, y: 24, w: 36, h: 32 };
+    this.scalePlusRect = { x: LOGICAL_WIDTH - 104, y: 24, w: 36, h: 32 };
   }
 
   enter(payload = {}) {
@@ -27,6 +31,14 @@ export class PlayingState {
 
     const floorY = LOGICAL_HEIGHT - 96;
     this.player = new Player(LOGICAL_WIDTH / 2, floorY - 26);
+
+    this.pantograph = new Pantograph({
+      anchorX: 390,
+      anchorY: 430,
+      scale: 1.8,
+      armLength1: 230,
+      armLength2: 230,
+    });
 
     // Solid environmental objects (left & right mechanical workbenches)
     this.solidObjects = [
@@ -86,13 +98,49 @@ export class PlayingState {
       this._activateStation(this.nearbyStation);
     }
 
-    // Mouse interaction: click a station to operate (if in range) or move smoothly toward it
-    let hoveringStation = false;
+    // Keyboard scale adjustment (+/-)
+    if (input.wasKeyPressed('Equal') || input.wasKeyPressed('NumpadAdd')) {
+      this.pantograph.adjustScale(0.15);
+    }
+    if (input.wasKeyPressed('Minus') || input.wasKeyPressed('NumpadSubtract')) {
+      this.pantograph.adjustScale(-0.15);
+    }
+
+    // Mouse interaction: drag tracing node, adjust scale, or click stations
+    let hoveringInteractive = false;
+    const distToTracer = Math.hypot(
+      input.pointer.x - this.pantograph.tracer.x,
+      input.pointer.y - this.pantograph.tracer.y
+    );
+
+    if (input.pointer.justPressed) {
+      if (Collision.pointInRect(input.pointer.x, input.pointer.y, this.scaleMinusRect)) {
+        this.pantograph.adjustScale(-0.15);
+        this.app.audio.playClick();
+      } else if (Collision.pointInRect(input.pointer.x, input.pointer.y, this.scalePlusRect)) {
+        this.pantograph.adjustScale(0.15);
+        this.app.audio.playClick();
+      } else if (distToTracer <= 22) {
+        this.pantograph.dragging = true;
+      }
+    }
+
+    if (this.pantograph.dragging) {
+      if (input.pointer.down) {
+        this.pantograph.setTracerPosition(input.pointer.x, input.pointer.y, true);
+        hoveringInteractive = true;
+      } else {
+        this.pantograph.dragging = false;
+      }
+    } else if (distToTracer <= 22) {
+      hoveringInteractive = true;
+    }
+
     for (const st of this.stations) {
       const hitRect = { x: st.x - 32, y: st.y - 75, w: 64, h: 80 };
       if (Collision.pointInRect(input.pointer.x, input.pointer.y, hitRect)) {
-        hoveringStation = true;
-        if (input.pointer.justPressed) {
+        hoveringInteractive = true;
+        if (input.pointer.justPressed && !this.pantograph.dragging) {
           if (Math.abs(this.player.x - st.x) <= st.radius) {
             this._activateStation(st);
           } else {
@@ -101,7 +149,7 @@ export class PlayingState {
         }
       }
     }
-    canvas.style.cursor = hoveringStation ? 'pointer' : 'default';
+    canvas.style.cursor = hoveringInteractive ? 'pointer' : 'default';
 
     // Animate active pantograph linkages
     for (const st of this.stations) {
@@ -121,12 +169,12 @@ export class PlayingState {
   render(ctx) {
     this.environment.render(ctx);
 
+    // Central two-node pantograph on the blueprint wall
+    this.pantograph.render(ctx);
+
     // Render pantograph station indicators & active linkage arms
     for (const st of this.stations) {
       const isNear = this.nearbyStation === st;
-      if (st.active) {
-        this._drawPantographLinkage(ctx, st);
-      }
 
       if (isNear) {
         ctx.save();
@@ -143,6 +191,16 @@ export class PlayingState {
     }
 
     this.player.render(ctx);
+
+    // Scale adjustment HUD
+    drawBrassButton(ctx, this.scaleMinusRect, '-', false);
+    drawBrassButton(ctx, this.scalePlusRect, '+', false);
+    ctx.save();
+    ctx.fillStyle = THEME.parchment;
+    ctx.font = 'bold 16px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(`Scale ${this.pantograph.scale.toFixed(2)}x`, LOGICAL_WIDTH - 154, 45);
+    ctx.restore();
 
     // Workshop HUD
     ctx.save();

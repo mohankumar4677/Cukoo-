@@ -103,6 +103,18 @@ export class PlayingState {
         armAngle: 0,
       },
     ];
+
+    if (this.level >= 2) {
+      this.stations.push({
+        id: 'center-station',
+        label: 'Center Escapement',
+        x: LOGICAL_WIDTH / 2,
+        y: floorY - 26,
+        radius: 68,
+        active: false,
+        armAngle: 0,
+      });
+    }
   }
 
   update(dt) {
@@ -283,7 +295,14 @@ export class PlayingState {
     station.active = !station.active;
     this.activePantograph = station.active ? station : null;
     this.player.triggerInteract();
-    this.app.audio.playClick();
+
+    // Time-sensitive chime-window bonus: recover 2s on synchronized activation
+    if (station.active && this.pendulumChime.inChimeWindow) {
+      this.elapsed = Math.max(0, this.elapsed - 2);
+      this.app.audio.playChime();
+    } else {
+      this.app.audio.playClick();
+    }
   }
 
   render(ctx) {
@@ -297,6 +316,14 @@ export class PlayingState {
 
     for (const w of this.weights) {
       w.render(ctx);
+      if (w.isWarning && Math.abs(this.player.x - w.x) < 75) {
+        ctx.save();
+        ctx.fillStyle = THEME.crimsonEnamel;
+        ctx.font = 'bold 14px Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('REPOSITION!', this.player.x, this.player.y - 46);
+        ctx.restore();
+      }
     }
 
     this.player.render(ctx);

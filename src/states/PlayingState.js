@@ -6,7 +6,7 @@ import { PendulumChime } from '../mechanics/PendulumChime.js';
 import { TemperatureCycle } from '../mechanics/TemperatureCycle.js';
 import { Collision } from '../physics/Collision.js';
 import { AtticEnvironment } from '../rendering/AtticEnvironment.js';
-import { drawBrassButton } from '../rendering/WorkshopTheme.js';
+import { GameplayHUD } from '../ui/GameplayHUD.js';
 
 export class PlayingState {
   constructor(app) {
@@ -23,6 +23,7 @@ export class PlayingState {
     this.pendulumChime = null;
     this.blueprintTracer = null;
     this.temperatureCycle = null;
+    this.hud = new GameplayHUD();
     this.scaleMinusRect = { x: LOGICAL_WIDTH - 240, y: 24, w: 36, h: 32 };
     this.scalePlusRect = { x: LOGICAL_WIDTH - 104, y: 24, w: 36, h: 32 };
   }
@@ -206,53 +207,9 @@ export class PlayingState {
     this.blueprintTracer.render(ctx, this.pantograph);
     this.pantograph.render(ctx);
     this.pendulumChime.render(ctx);
-    this.temperatureCycle.renderGauge(ctx);
-
-    // Render pantograph station indicators & active linkage arms
-    for (const st of this.stations) {
-      const isNear = this.nearbyStation === st;
-
-      if (isNear) {
-        ctx.save();
-        ctx.fillStyle = THEME.ink;
-        ctx.font = 'bold 15px Georgia, serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(
-          `[E] or Click: ${st.active ? 'Disengage' : 'Activate'} ${st.label}`,
-          st.x,
-          st.y - 70
-        );
-        ctx.restore();
-      }
-    }
 
     this.player.render(ctx);
-
-    // Scale adjustment HUD
-    drawBrassButton(ctx, this.scaleMinusRect, '-', false);
-    drawBrassButton(ctx, this.scalePlusRect, '+', false);
-    ctx.save();
-    ctx.fillStyle = THEME.parchment;
-    ctx.font = 'bold 16px Georgia, serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(`Scale ${this.pantograph.scale.toFixed(2)}x`, LOGICAL_WIDTH - 154, 45);
-    ctx.restore();
-
-    // Workshop HUD
-    ctx.save();
-    ctx.fillStyle = THEME.parchment;
-    ctx.font = 'bold 17px Georgia, serif';
-    ctx.textAlign = 'left';
-    const status = this.blueprintTracer.isOffTrack ? '  |  OFF TRACK!' : '';
-    ctx.fillText(
-      `Blueprint 0${this.level}  |  Progress: ${this.blueprintTracer.progress}%  |  Accuracy: ${this.blueprintTracer.accuracy}%${status}`,
-      32,
-      34
-    );
-    ctx.font = '14px Georgia, serif';
-    ctx.fillStyle = THEME.brassBright;
-    ctx.fillText('A/D or Arrows: Move  |  E / Mouse: Operate Pantograph  |  ESC: Pause', 32, 58);
-    ctx.restore();
+    this.hud.render(ctx, this);
   }
 
   _drawPantographLinkage(ctx, st) {

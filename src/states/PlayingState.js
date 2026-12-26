@@ -42,7 +42,7 @@ export class PlayingState {
 
     this.level = payload.level ?? 1;
     this.elapsed = 0;
-    this.timeLimit = this.level === 1 ? 90 : 75;
+    this.timeLimit = this.level === 1 ? 120 : 75;
     this.requiredAccuracy = this.level === 1 ? 70 : 80;
     this.successTimer = 0;
     this.nearbyStation = null;
@@ -64,11 +64,16 @@ export class PlayingState {
       pivotX: LOGICAL_WIDTH / 2,
       pivotY: 106,
       length: 145,
-      speed: this.level >= 2 ? 2.3 : 1.8,
+      speed: this.level >= 2 ? 2.3 : 1.4,
     });
 
-    this.blueprintTracer = new BlueprintTracer(this.level, 485, 390);
-    this.temperatureCycle = new TemperatureCycle();
+    this.blueprintTracer = new BlueprintTracer(
+      this.level,
+      485,
+      390,
+      this.level === 1 ? 20 : 14
+    );
+    this.temperatureCycle = new TemperatureCycle(this.level === 1 ? 0.15 : 0.55);
     this.tutorial.reset(this.pantograph.scale);
 
     // Solid environmental objects (left & right mechanical workbenches)
@@ -81,8 +86,8 @@ export class PlayingState {
     this.weights =
       this.level >= 2
         ? [
-            new CuckooWeight({ x: 330, speed: 1.25, phaseOffset: 0.4 }),
-            new CuckooWeight({ x: LOGICAL_WIDTH - 330, speed: 1.65, phaseOffset: 2.3 }),
+            new CuckooWeight({ x: 330, speed: 1.45, phaseOffset: 0.4 }),
+            new CuckooWeight({ x: LOGICAL_WIDTH - 330, speed: 1.85, phaseOffset: 2.3 }),
           ]
         : [];
     this.stations = [

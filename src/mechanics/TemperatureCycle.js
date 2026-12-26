@@ -6,8 +6,9 @@ export const THERMAL_PHASE = Object.freeze({
 });
 
 export class TemperatureCycle {
-  constructor() {
+  constructor(cycleSpeed = 0.4) {
     this.elapsed = 0;
+    this.cycleSpeed = cycleSpeed;
     this.temperature = 0; // -1 (Contraction) to +1 (Expansion)
     this.phase = THERMAL_PHASE.EXPANSION;
     this.driftOffset = 0;
@@ -21,8 +22,8 @@ export class TemperatureCycle {
 
   update(dt) {
     this.elapsed += dt;
-    // Smooth thermal oscillation (~16s full cycle)
-    this.temperature = Math.sin(this.elapsed * 0.4);
+    // Smooth thermal oscillation
+    this.temperature = Math.sin(this.elapsed * this.cycleSpeed);
     this.phase =
       this.temperature >= 0 ? THERMAL_PHASE.EXPANSION : THERMAL_PHASE.CONTRACTION;
 

@@ -19,11 +19,11 @@ export class BlueprintTracer {
   /**
    * Miniature blueprint made of connected line segments near the pantograph input node.
    */
-  constructor(level = 1, originX = 485, originY = 390) {
+  constructor(level = 1, originX = 485, originY = 390, tolerance = 16) {
     this.level = level;
     this.originX = originX;
     this.originY = originY;
-    this.tolerance = 16;
+    this.tolerance = tolerance;
 
     this.points = this._buildShape(level, originX, originY);
     this.segments = [];

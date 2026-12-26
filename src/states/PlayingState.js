@@ -7,6 +7,7 @@ import { PendulumChime } from '../mechanics/PendulumChime.js';
 import { TemperatureCycle } from '../mechanics/TemperatureCycle.js';
 import { Collision } from '../physics/Collision.js';
 import { AtticEnvironment } from '../rendering/AtticEnvironment.js';
+import { VfxManager } from '../rendering/VfxManager.js';
 import { GameplayHUD } from '../ui/GameplayHUD.js';
 import { TutorialManager } from '../ui/TutorialManager.js';
 
@@ -28,6 +29,7 @@ export class PlayingState {
     this.temperatureCycle = null;
     this.hud = new GameplayHUD();
     this.tutorial = new TutorialManager();
+    this.vfx = new VfxManager();
     this.timeLimit = 90;
     this.requiredAccuracy = 70;
     this.successTimer = 0;
@@ -137,6 +139,7 @@ export class PlayingState {
 
     this.elapsed += dt;
     this.environment.update(dt);
+    this.vfx.update(dt);
     this.pendulumChime.update(dt, this.app.audio);
     this.temperatureCycle.update(dt);
     this.temperatureCycle.applyToPantograph(this.pantograph, 230);
@@ -161,7 +164,9 @@ export class PlayingState {
         activeSolids.push({ x: wb.left, y: wb.top, w: wb.width, h: wb.height });
         if (Collision.aabb(this.player, w)) {
           w.triggerImpact();
-          this.app.audio.playTick();
+          this.app.audio.playCollision();
+          this.vfx.triggerShake(7, 0.22);
+          this.vfx.spawnSparks(this.player.x, this.player.y, 14, THEME.crimsonEnamel);
           // Knockback & minor time pressure instead of instant failure
           this.player.x += this.player.x < w.x ? -28 : 28;
           this.elapsed += 1.5;
@@ -258,9 +263,11 @@ export class PlayingState {
 
     if (this.blueprintTracer.completed) {
       if (this.blueprintTracer.accuracy >= this.requiredAccuracy) {
-        this.app.audio.playChime();
+        this.app.audio.playVictory();
+        this.vfx.spawnSparks(LOGICAL_WIDTH / 2, 340, 28, THEME.verdigris);
         this.successTimer = 1.4;
       } else {
+        this.app.audio.playFailure();
         stateManager.setState(GAME_STATES.GAME_OVER, { level: this.level });
       }
       return;
@@ -306,6 +313,8 @@ export class PlayingState {
   }
 
   render(ctx) {
+    ctx.save();
+    this.vfx.applyShake(ctx);
     this.environment.render(ctx);
     this.temperatureCycle.renderEnvironmentTint(ctx);
 
@@ -327,6 +336,9 @@ export class PlayingState {
     }
 
     this.player.render(ctx);
+    this.vfx.render(ctx);
+    ctx.restore();
+
     this.hud.render(ctx, this);
     this.tutorial.render(ctx, this.level);
 

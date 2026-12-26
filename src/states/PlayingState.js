@@ -1,4 +1,5 @@
 import { GAME_STATES, LOGICAL_WIDTH, LOGICAL_HEIGHT, THEME } from '../config.js';
+import { CuckooWeight } from '../entities/CuckooWeight.js';
 import { Player } from '../entities/Player.js';
 import { BlueprintTracer } from '../mechanics/BlueprintTracer.js';
 import { Pantograph } from '../mechanics/Pantograph.js';
@@ -18,6 +19,7 @@ export class PlayingState {
     this.player = null;
     this.stations = [];
     this.solidObjects = [];
+    this.weights = [];
     this.nearbyStation = null;
     this.activePantograph = null;
     this.pantograph = null;
@@ -73,7 +75,14 @@ export class PlayingState {
       { x: LOGICAL_WIDTH - 150, y: floorY - 36, w: 126, h: 48 },
     ];
 
-    // Pantograph operating stations
+    // Active unsynchronized cuckoo weights for Level 2+
+    this.weights =
+      this.level >= 2
+        ? [
+            new CuckooWeight({ x: 330, speed: 1.25, phaseOffset: 0.4 }),
+            new CuckooWeight({ x: LOGICAL_WIDTH - 330, speed: 1.65, phaseOffset: 2.3 }),
+          ]
+        : [];
     this.stations = [
       {
         id: 'west-station',
@@ -131,9 +140,26 @@ export class PlayingState {
       return;
     }
 
-    // Update player movement & solid workbench collisions
+    // Update unsynchronized cuckoo weights & route-blocking collisions
+    const activeSolids = [...this.solidObjects];
+    for (const w of this.weights) {
+      w.update(dt);
+      if (w.isBlocking) {
+        const wb = w.getBounds();
+        activeSolids.push({ x: wb.left, y: wb.top, w: wb.width, h: wb.height });
+        if (Collision.aabb(this.player, w)) {
+          w.triggerImpact();
+          this.app.audio.playTick();
+          // Knockback & minor time pressure instead of instant failure
+          this.player.x += this.player.x < w.x ? -28 : 28;
+          this.elapsed += 1.5;
+        }
+      }
+    }
+
+    // Update player movement & solid workbench/weight collisions
     const bounds = { left: 24, right: LOGICAL_WIDTH - 24 };
-    this.player.updateMovement(dt, input, this.solidObjects, bounds);
+    this.player.updateMovement(dt, input, activeSolids, bounds);
 
     // Interaction range detection
     this.nearbyStation = null;
@@ -268,6 +294,10 @@ export class PlayingState {
     this.blueprintTracer.render(ctx, this.pantograph);
     this.pantograph.render(ctx);
     this.pendulumChime.render(ctx);
+
+    for (const w of this.weights) {
+      w.render(ctx);
+    }
 
     this.player.render(ctx);
     this.hud.render(ctx, this);

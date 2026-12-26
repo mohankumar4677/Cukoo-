@@ -53,6 +53,7 @@ export class PlayingState {
       scale: 1.8,
       armLength1: 230,
       armLength2: 230,
+      multiNode: this.level >= 2,
     });
 
     this.pendulumChime = new PendulumChime({
@@ -163,6 +164,12 @@ export class PlayingState {
       input.pointer.x - this.pantograph.tracer.x,
       input.pointer.y - this.pantograph.tracer.y
     );
+    const distToTracer2 = this.pantograph.multiNode
+      ? Math.hypot(
+          input.pointer.x - this.pantograph.tracer2.x,
+          input.pointer.y - this.pantograph.tracer2.y
+        )
+      : Infinity;
 
     if (input.pointer.justPressed) {
       if (Collision.pointInRect(input.pointer.x, input.pointer.y, this.scaleMinusRect)) {
@@ -173,19 +180,28 @@ export class PlayingState {
         this.app.audio.playClick();
       } else if (distToTracer <= 22) {
         this.pantograph.dragging = true;
+        this.pantograph.activeDragNode = 1;
+      } else if (distToTracer2 <= 22) {
+        this.pantograph.dragging = true;
+        this.pantograph.activeDragNode = 2;
       }
     }
 
     if (this.pantograph.dragging) {
       if (input.pointer.down) {
-        this.pantograph.setTracerPosition(input.pointer.x, input.pointer.y, true);
+        this.pantograph.setTracerPosition(
+          input.pointer.x,
+          input.pointer.y,
+          true,
+          this.pantograph.activeDragNode
+        );
         this.blueprintTracer.updateTrace(this.pantograph.tracer.x, this.pantograph.tracer.y, true);
         hoveringInteractive = true;
       } else {
         this.pantograph.dragging = false;
         this.blueprintTracer.updateTrace(this.pantograph.tracer.x, this.pantograph.tracer.y, false);
       }
-    } else if (distToTracer <= 22) {
+    } else if (distToTracer <= 22 || distToTracer2 <= 22) {
       hoveringInteractive = true;
     }
 

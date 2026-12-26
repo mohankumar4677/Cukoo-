@@ -5,19 +5,36 @@ export class Pantograph {
    * Two-node pantograph with fixed anchor, movable tracing node,
    * scale adjustment, and exact parallelogram linkage geometry.
    */
-  constructor({ anchorX, anchorY, scale = 1.8, armLength1 = 220, armLength2 = 220 }) {
+  constructor({
+    anchorX,
+    anchorY,
+    scale = 1.8,
+    armLength1 = 220,
+    armLength2 = 220,
+    multiNode = false,
+  }) {
     this.anchor = { x: anchorX, y: anchorY };
     this.scale = scale;
     this.minScale = 1.2;
     this.maxScale = 2.6;
     this.armLength1 = armLength1;
     this.armLength2 = armLength2;
+    this.multiNode = multiNode;
 
     this.tracer = { x: anchorX + 95, y: anchorY - 40 };
     this.output = { x: 0, y: 0 };
     this.elbow = { x: 0, y: 0 };
     this.innerJoint = { x: 0, y: 0 };
     this.parallelJoint = { x: 0, y: 0 };
+
+    // Secondary linked node for multi-node pantograph (Level 2+)
+    this.tracer2 = { x: anchorX + 60, y: anchorY + 35 };
+    this.output2 = { x: 0, y: 0 };
+    this.elbow2 = { x: 0, y: 0 };
+    this.innerJoint2 = { x: 0, y: 0 };
+    this.parallelJoint2 = { x: 0, y: 0 };
+    this.activeDragNode = 1; // 1 or 2
+    this.nodeCollision = false;
 
     this.dragging = false;
     this.trail = [];
@@ -35,7 +52,13 @@ export class Pantograph {
     this.setScale(this.scale + delta);
   }
 
-  setTracerPosition(x, y, recordTrail = false) {
+  setTracerPosition(x, y, recordTrail = false, nodeIndex = 1) {
+    const targetNode = nodeIndex === 2 && this.multiNode ? this.tracer2 : this.tracer;
+    const otherNode = nodeIndex === 2 && this.multiNode ? this.tracer : this.tracer2;
+
+    const prevX = targetNode.x;
+    const prevY = targetNode.y;
+
     // Clamp tracer so output stays within max reach of the two arms
     const maxReach = (this.armLength1 + this.armLength2 - 6) / this.scale;
     const minReach = 24;
@@ -51,8 +74,17 @@ export class Pantograph {
       dy = (dy / dist) * minReach;
     }
 
-    this.tracer.x = this.anchor.x + dx;
-    this.tracer.y = this.anchor.y + dy;
+    targetNode.x = this.anchor.x + dx;
+    targetNode.y = this.anchor.y + dy;
+
+    // Synchronized coupler propagation to secondary node
+    if (this.multiNode) {
+      const moveDx = targetNode.x - prevX;
+      const moveDy = targetNode.y - prevY;
+      otherNode.x += moveDx * 0.55;
+      otherNode.y += moveDy * 0.55;
+    }
+
     this._solveGeometry();
 
     if (recordTrail) {
@@ -67,17 +99,17 @@ export class Pantograph {
     this.trail.length = 0;
   }
 
-  _solveGeometry() {
-    const dx = this.tracer.x - this.anchor.x;
-    const dy = this.tracer.y - this.anchor.y;
+  _solveLinkage(tracer, output, elbow, innerJoint, parallelJoint) {
+    const dx = tracer.x - this.anchor.x;
+    const dy = tracer.y - this.anchor.y;
 
     // Output drawing node: D = A + scale * (T - A)
-    this.output.x = this.anchor.x + dx * this.scale;
-    this.output.y = this.anchor.y + dy * this.scale;
+    output.x = this.anchor.x + dx * this.scale;
+    output.y = this.anchor.y + dy * this.scale;
 
     // Solve outer 2-link triangle A -> Elbow -> Output
-    const vx = this.output.x - this.anchor.x;
-    const vy = this.output.y - this.anchor.y;
+    const vx = output.x - this.anchor.x;
+    const vy = output.y - this.anchor.y;
     const d = Math.max(1, Math.min(this.armLength1 + this.armLength2 - 2, Math.hypot(vx, vy)));
     const baseAngle = Math.atan2(vy, vx);
 
@@ -88,16 +120,31 @@ export class Pantograph {
     const alpha = Math.acos(clampedCos);
 
     const elbowAngle = baseAngle - alpha;
-    this.elbow.x = this.anchor.x + Math.cos(elbowAngle) * this.armLength1;
-    this.elbow.y = this.anchor.y + Math.sin(elbowAngle) * this.armLength1;
+    elbow.x = this.anchor.x + Math.cos(elbowAngle) * this.armLength1;
+    elbow.y = this.anchor.y + Math.sin(elbowAngle) * this.armLength1;
 
     // Parallelogram linkage joints scaled by 1 / scale
     const invS = 1 / this.scale;
-    this.innerJoint.x = this.anchor.x + (this.elbow.x - this.anchor.x) * invS;
-    this.innerJoint.y = this.anchor.y + (this.elbow.y - this.anchor.y) * invS;
+    innerJoint.x = this.anchor.x + (elbow.x - this.anchor.x) * invS;
+    innerJoint.y = this.anchor.y + (elbow.y - this.anchor.y) * invS;
 
-    this.parallelJoint.x = this.anchor.x + (this.tracer.x - this.innerJoint.x);
-    this.parallelJoint.y = this.anchor.y + (this.tracer.y - this.innerJoint.y);
+    parallelJoint.x = this.anchor.x + (tracer.x - innerJoint.x);
+    parallelJoint.y = this.anchor.y + (tracer.y - innerJoint.y);
+  }
+
+  _solveGeometry() {
+    this._solveLinkage(this.tracer, this.output, this.elbow, this.innerJoint, this.parallelJoint);
+    if (this.multiNode) {
+      this._solveLinkage(
+        this.tracer2,
+        this.output2,
+        this.elbow2,
+        this.innerJoint2,
+        this.parallelJoint2
+      );
+      const distNodes = Math.hypot(this.tracer.x - this.tracer2.x, this.tracer.y - this.tracer2.y);
+      this.nodeCollision = distNodes < 26;
+    }
   }
 
   render(ctx) {
@@ -128,18 +175,35 @@ export class Pantograph {
     this._drawJoint(ctx, this.innerJoint.x, this.innerJoint.y, 6, THEME.brassDark);
     this._drawJoint(ctx, this.parallelJoint.x, this.parallelJoint.y, 6, THEME.brassDark);
 
+    // Secondary multi-node linkage (Level 2+)
+    if (this.multiNode) {
+      this._drawArm(ctx, this.anchor, this.elbow2, THEME.brassDark, 5);
+      this._drawArm(ctx, this.elbow2, this.output2, THEME.brassDark, 5);
+      this._drawArm(ctx, this.tracer, this.tracer2, this.nodeCollision ? THEME.crimsonEnamel : THEME.verdigris, 4);
+      this._drawJoint(ctx, this.elbow2.x, this.elbow2.y, 6, THEME.brassDark);
+      this._drawJoint(
+        ctx,
+        this.tracer2.x,
+        this.tracer2.y,
+        10,
+        this.nodeCollision ? THEME.crimsonEnamel : THEME.verdigris,
+        'T2'
+      );
+      this._drawJoint(ctx, this.output2.x, this.output2.y, 8, THEME.crimsonEnamel, 'D2');
+    }
+
     // Movable tracing node
     this._drawJoint(
       ctx,
       this.tracer.x,
       this.tracer.y,
       11,
-      this.dragging ? THEME.verdigris : THEME.brassBright,
-      'T'
+      this.nodeCollision ? THEME.crimsonEnamel : this.dragging ? THEME.verdigris : THEME.brassBright,
+      this.multiNode ? 'T1' : 'T'
     );
 
     // Output drawing node
-    this._drawJoint(ctx, this.output.x, this.output.y, 9, THEME.crimsonEnamel, 'D');
+    this._drawJoint(ctx, this.output.x, this.output.y, 9, THEME.crimsonEnamel, this.multiNode ? 'D1' : 'D');
 
     ctx.restore();
   }

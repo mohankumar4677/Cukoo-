@@ -7,6 +7,7 @@ import { TemperatureCycle } from '../mechanics/TemperatureCycle.js';
 import { Collision } from '../physics/Collision.js';
 import { AtticEnvironment } from '../rendering/AtticEnvironment.js';
 import { GameplayHUD } from '../ui/GameplayHUD.js';
+import { TutorialManager } from '../ui/TutorialManager.js';
 
 export class PlayingState {
   constructor(app) {
@@ -24,6 +25,7 @@ export class PlayingState {
     this.blueprintTracer = null;
     this.temperatureCycle = null;
     this.hud = new GameplayHUD();
+    this.tutorial = new TutorialManager();
     this.timeLimit = 90;
     this.requiredAccuracy = 70;
     this.scaleMinusRect = { x: LOGICAL_WIDTH - 240, y: 24, w: 36, h: 32 };
@@ -60,6 +62,7 @@ export class PlayingState {
 
     this.blueprintTracer = new BlueprintTracer(this.level, 485, 390);
     this.temperatureCycle = new TemperatureCycle();
+    this.tutorial.reset(this.pantograph.scale);
 
     // Solid environmental objects (left & right mechanical workbenches)
     this.solidObjects = [
@@ -190,6 +193,8 @@ export class PlayingState {
       return;
     }
 
+    this.tutorial.update(this);
+
     for (const st of this.stations) {
       const hitRect = { x: st.x - 32, y: st.y - 75, w: 64, h: 80 };
       if (Collision.pointInRect(input.pointer.x, input.pointer.y, hitRect)) {
@@ -231,23 +236,7 @@ export class PlayingState {
 
     this.player.render(ctx);
     this.hud.render(ctx, this);
-
-    if (this.level === 1 && this.elapsed < 12) {
-      ctx.save();
-      ctx.fillStyle = 'rgba(24, 14, 8, 0.84)';
-      ctx.fillRect(LOGICAL_WIDTH / 2 - 280, LOGICAL_HEIGHT - 54, 560, 34);
-      ctx.strokeStyle = THEME.brassMid;
-      ctx.strokeRect(LOGICAL_WIDTH / 2 - 280, LOGICAL_HEIGHT - 54, 560, 34);
-      ctx.fillStyle = THEME.parchment;
-      ctx.font = '14px Georgia, serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(
-        'Tutorial: Drag node T along the miniature blueprint (Req. Accuracy: 70%, Time: 90s)',
-        LOGICAL_WIDTH / 2,
-        LOGICAL_HEIGHT - 32
-      );
-      ctx.restore();
-    }
+    this.tutorial.render(ctx, this.level);
   }
 
   _drawPantographLinkage(ctx, st) {

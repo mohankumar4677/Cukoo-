@@ -1,4 +1,5 @@
 import { GAME_STATES, LOGICAL_WIDTH, LOGICAL_HEIGHT } from './config.js';
+import { AudioManager } from './core/AudioManager.js';
 import { GameLoop } from './core/GameLoop.js';
 import { InputManager } from './core/InputManager.js';
 import { StateManager } from './core/StateManager.js';
@@ -25,6 +26,7 @@ function initGame() {
     canvas,
     ctx,
     input,
+    audio: new AudioManager(),
     stateManager: null,
     loop: null,
   };

@@ -1,7 +1,8 @@
 import { GAME_STATES, LOGICAL_WIDTH, LOGICAL_HEIGHT, THEME } from '../config.js';
 import { Entity } from '../entities/Entity.js';
 import { Collision } from '../physics/Collision.js';
-import { drawGear, drawWorkshopBackdrop } from '../rendering/WorkshopTheme.js';
+import { AtticEnvironment } from '../rendering/AtticEnvironment.js';
+import { drawGear } from '../rendering/WorkshopTheme.js';
 
 export class PlayingState {
   constructor(app) {
@@ -11,6 +12,7 @@ export class PlayingState {
     this.player = null;
     this.target = null;
     this.colliding = false;
+    this.environment = new AtticEnvironment();
   }
 
   enter(payload = {}) {
@@ -41,6 +43,7 @@ export class PlayingState {
 
   update(dt) {
     this.elapsed += dt;
+    this.environment.update(dt);
     const { input, stateManager } = this.app;
 
     if (input.wasKeyPressed('Escape') || input.wasKeyPressed('KeyP')) {
@@ -86,7 +89,7 @@ export class PlayingState {
   }
 
   render(ctx) {
-    drawWorkshopBackdrop(ctx, this.elapsed);
+    this.environment.render(ctx);
 
     // Target chime gear
     drawGear(

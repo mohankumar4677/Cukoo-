@@ -1,5 +1,6 @@
 import { GAME_STATES, LOGICAL_WIDTH, LOGICAL_HEIGHT, THEME } from '../config.js';
 import { Player } from '../entities/Player.js';
+import { BlueprintTracer } from '../mechanics/BlueprintTracer.js';
 import { Pantograph } from '../mechanics/Pantograph.js';
 import { PendulumChime } from '../mechanics/PendulumChime.js';
 import { Collision } from '../physics/Collision.js';
@@ -19,6 +20,7 @@ export class PlayingState {
     this.activePantograph = null;
     this.pantograph = null;
     this.pendulumChime = null;
+    this.blueprintTracer = null;
     this.scaleMinusRect = { x: LOGICAL_WIDTH - 240, y: 24, w: 36, h: 32 };
     this.scalePlusRect = { x: LOGICAL_WIDTH - 104, y: 24, w: 36, h: 32 };
   }
@@ -48,6 +50,8 @@ export class PlayingState {
       length: 145,
       speed: 1.8,
     });
+
+    this.blueprintTracer = new BlueprintTracer(this.level, 485, 390);
 
     // Solid environmental objects (left & right mechanical workbenches)
     this.solidObjects = [
@@ -138,12 +142,20 @@ export class PlayingState {
     if (this.pantograph.dragging) {
       if (input.pointer.down) {
         this.pantograph.setTracerPosition(input.pointer.x, input.pointer.y, true);
+        this.blueprintTracer.updateTrace(this.pantograph.tracer.x, this.pantograph.tracer.y, true);
         hoveringInteractive = true;
       } else {
         this.pantograph.dragging = false;
+        this.blueprintTracer.updateTrace(this.pantograph.tracer.x, this.pantograph.tracer.y, false);
       }
     } else if (distToTracer <= 22) {
       hoveringInteractive = true;
+    }
+
+    if (this.blueprintTracer.completed) {
+      this.app.audio.playChime();
+      stateManager.setState(GAME_STATES.WIN, { level: this.level });
+      return;
     }
 
     for (const st of this.stations) {
@@ -179,7 +191,8 @@ export class PlayingState {
   render(ctx) {
     this.environment.render(ctx);
 
-    // Central two-node pantograph on the blueprint wall
+    // Central two-node pantograph & miniature blueprint on the wall
+    this.blueprintTracer.render(ctx, this.pantograph);
     this.pantograph.render(ctx);
     this.pendulumChime.render(ctx);
 
@@ -218,7 +231,12 @@ export class PlayingState {
     ctx.fillStyle = THEME.parchment;
     ctx.font = 'bold 17px Georgia, serif';
     ctx.textAlign = 'left';
-    ctx.fillText(`Blueprint 0${this.level}  |  State: ${this.player.animState}`, 32, 34);
+    const status = this.blueprintTracer.isOffTrack ? '  |  OFF TRACK!' : '';
+    ctx.fillText(
+      `Blueprint 0${this.level}  |  Progress: ${this.blueprintTracer.progress}%  |  Accuracy: ${this.blueprintTracer.accuracy}%${status}`,
+      32,
+      34
+    );
     ctx.font = '14px Georgia, serif';
     ctx.fillStyle = THEME.brassBright;
     ctx.fillText('A/D or Arrows: Move  |  E / Mouse: Operate Pantograph  |  ESC: Pause', 32, 58);

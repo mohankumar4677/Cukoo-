@@ -1,5 +1,5 @@
 import { GAME_STATES, LOGICAL_WIDTH, LOGICAL_HEIGHT, THEME } from '../config.js';
-import { Entity } from '../entities/Entity.js';
+import { Player } from '../entities/Player.js';
 import { Collision } from '../physics/Collision.js';
 import { AtticEnvironment } from '../rendering/AtticEnvironment.js';
 import { drawGear } from '../rendering/WorkshopTheme.js';
@@ -9,10 +9,12 @@ export class PlayingState {
     this.app = app;
     this.level = 1;
     this.elapsed = 0;
-    this.player = null;
-    this.target = null;
-    this.colliding = false;
     this.environment = new AtticEnvironment();
+    this.player = null;
+    this.stations = [];
+    this.solidObjects = [];
+    this.nearbyStation = null;
+    this.activePantograph = null;
   }
 
   enter(payload = {}) {
@@ -20,109 +22,158 @@ export class PlayingState {
 
     this.level = payload.level ?? 1;
     this.elapsed = 0;
-    this.colliding = false;
+    this.nearbyStation = null;
+    this.activePantograph = null;
 
-    this.player = new Entity({
-      x: LOGICAL_WIDTH * 0.3,
-      y: LOGICAL_HEIGHT * 0.5,
-      radius: 22,
-      width: 44,
-      height: 44,
-      tag: 'stylus',
-    });
+    const floorY = LOGICAL_HEIGHT - 96;
+    this.player = new Player(LOGICAL_WIDTH / 2, floorY - 26);
 
-    this.target = new Entity({
-      x: LOGICAL_WIDTH * 0.7,
-      y: LOGICAL_HEIGHT * 0.5,
-      radius: 34,
-      width: 68,
-      height: 68,
-      tag: 'chime-gear',
-    });
+    // Solid environmental objects (left & right mechanical workbenches)
+    this.solidObjects = [
+      { x: 24, y: floorY - 36, w: 126, h: 48 },
+      { x: LOGICAL_WIDTH - 150, y: floorY - 36, w: 126, h: 48 },
+    ];
+
+    // Pantograph operating stations
+    this.stations = [
+      {
+        id: 'west-station',
+        label: 'West Pantograph',
+        x: 220,
+        y: floorY - 26,
+        radius: 68,
+        active: false,
+        armAngle: 0,
+      },
+      {
+        id: 'east-station',
+        label: 'East Pantograph',
+        x: LOGICAL_WIDTH - 220,
+        y: floorY - 26,
+        radius: 68,
+        active: false,
+        armAngle: 0,
+      },
+    ];
   }
 
   update(dt) {
     this.elapsed += dt;
     this.environment.update(dt);
-    const { input, stateManager } = this.app;
+    const { input, stateManager, canvas } = this.app;
 
     if (input.wasKeyPressed('Escape') || input.wasKeyPressed('KeyP')) {
       stateManager.setState(GAME_STATES.PAUSED);
       return;
     }
 
-    // Quick state-machine test hotkeys for foundation verification
-    if (input.wasKeyPressed('KeyW')) {
-      stateManager.setState(GAME_STATES.WIN, { level: this.level });
-      return;
-    }
-    if (input.wasKeyPressed('KeyG')) {
-      stateManager.setState(GAME_STATES.GAME_OVER, { level: this.level });
-      return;
-    }
+    // Update player movement & solid workbench collisions
+    const bounds = { left: 24, right: LOGICAL_WIDTH - 24 };
+    this.player.updateMovement(dt, input, this.solidObjects, bounds);
 
-    // Delta-time movement
-    const speed = 280;
-    let dx = 0;
-    let dy = 0;
-    if (input.isKeyDown('ArrowLeft') || input.isKeyDown('KeyA')) dx -= 1;
-    if (input.isKeyDown('ArrowRight') || input.isKeyDown('KeyD')) dx += 1;
-    if (input.isKeyDown('ArrowUp') || input.isKeyDown('KeyW')) dy -= 1;
-    if (input.isKeyDown('ArrowDown') || input.isKeyDown('KeyS')) dy += 1;
-
-    if (dx !== 0 && dy !== 0) {
-      const inv = 1 / Math.SQRT2;
-      dx *= inv;
-      dy *= inv;
+    // Interaction range detection
+    this.nearbyStation = null;
+    for (const st of this.stations) {
+      const dx = Math.abs(this.player.x - st.x);
+      if (dx <= st.radius) {
+        this.nearbyStation = st;
+        break;
+      }
     }
 
-    this.player.vx = dx * speed;
-    this.player.vy = dy * speed;
-    this.player.update(dt);
+    // Keyboard interact (E)
+    if (input.wasKeyPressed('KeyE') && this.nearbyStation) {
+      this._activateStation(this.nearbyStation);
+    }
 
-    // Keep player inside workshop drafting sheet
-    const margin = 56;
-    this.player.x = Math.max(margin, Math.min(LOGICAL_WIDTH - margin, this.player.x));
-    this.player.y = Math.max(margin, Math.min(LOGICAL_HEIGHT - margin, this.player.y));
+    // Mouse interaction: click a station to operate (if in range) or move smoothly toward it
+    let hoveringStation = false;
+    for (const st of this.stations) {
+      const hitRect = { x: st.x - 32, y: st.y - 75, w: 64, h: 80 };
+      if (Collision.pointInRect(input.pointer.x, input.pointer.y, hitRect)) {
+        hoveringStation = true;
+        if (input.pointer.justPressed) {
+          if (Math.abs(this.player.x - st.x) <= st.radius) {
+            this._activateStation(st);
+          } else {
+            this.player.moveTargetX = st.x;
+          }
+        }
+      }
+    }
+    canvas.style.cursor = hoveringStation ? 'pointer' : 'default';
 
-    this.colliding = Collision.circleCircle(this.player, this.target);
+    // Animate active pantograph linkages
+    for (const st of this.stations) {
+      if (st.active) {
+        st.armAngle += dt * 1.8;
+      }
+    }
+  }
+
+  _activateStation(station) {
+    station.active = !station.active;
+    this.activePantograph = station.active ? station : null;
+    this.player.triggerInteract();
+    this.app.audio.playClick();
   }
 
   render(ctx) {
     this.environment.render(ctx);
 
-    // Target chime gear
-    drawGear(
-      ctx,
-      this.target.x,
-      this.target.y,
-      this.target.radius,
-      10,
-      this.elapsed * 0.8,
-      this.colliding ? THEME.crimsonEnamel : THEME.brassMid
-    );
+    // Render pantograph station indicators & active linkage arms
+    for (const st of this.stations) {
+      const isNear = this.nearbyStation === st;
+      if (st.active) {
+        this._drawPantographLinkage(ctx, st);
+      }
 
-    // Player brass stylus
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(this.player.x, this.player.y, this.player.radius, 0, Math.PI * 2);
-    ctx.fillStyle = this.colliding ? THEME.verdigris : THEME.brassBright;
-    ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = THEME.ink;
-    ctx.stroke();
-    ctx.restore();
+      if (isNear) {
+        ctx.save();
+        ctx.fillStyle = THEME.ink;
+        ctx.font = 'bold 15px Georgia, serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(
+          `[E] or Click: ${st.active ? 'Disengage' : 'Activate'} ${st.label}`,
+          st.x,
+          st.y - 70
+        );
+        ctx.restore();
+      }
+    }
+
+    this.player.render(ctx);
 
     // Workshop HUD
     ctx.save();
-    ctx.fillStyle = THEME.ink;
-    ctx.font = 'bold 18px Georgia, serif';
+    ctx.fillStyle = THEME.parchment;
+    ctx.font = 'bold 17px Georgia, serif';
     ctx.textAlign = 'left';
-    ctx.fillText(`Blueprint 0${this.level}  |  FPS: ${this.app.loop.fps}`, 48, 60);
+    ctx.fillText(`Blueprint 0${this.level}  |  State: ${this.player.animState}`, 32, 34);
+    ctx.font = '14px Georgia, serif';
+    ctx.fillStyle = THEME.brassBright;
+    ctx.fillText('A/D or Arrows: Move  |  E / Mouse: Operate Pantograph  |  ESC: Pause', 32, 58);
+    ctx.restore();
+  }
 
-    ctx.font = '15px Georgia, serif';
-    ctx.fillStyle = THEME.brassDark;
-    ctx.fillText('Move: Arrow Keys / WASD  |  Pause: Esc / P  |  Collision: ' + (this.colliding ? 'ENGAGED' : 'CLEAR'), 48, 86);
+  _drawPantographLinkage(ctx, st) {
+    ctx.save();
+    const ox = st.x;
+    const oy = st.y - 74;
+    const x1 = ox + Math.cos(st.armAngle) * 58;
+    const y1 = oy - 48 + Math.sin(st.armAngle) * 28;
+    const x2 = x1 + 64;
+    const y2 = y1 - 36;
+
+    ctx.strokeStyle = THEME.brassBright;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(ox, oy);
+    ctx.lineTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+
+    drawGear(ctx, x1, y1, 14, 8, st.armAngle * 2, THEME.copper);
     ctx.restore();
   }
 }

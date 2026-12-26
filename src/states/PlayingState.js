@@ -28,6 +28,7 @@ export class PlayingState {
     this.tutorial = new TutorialManager();
     this.timeLimit = 90;
     this.requiredAccuracy = 70;
+    this.successTimer = 0;
     this.scaleMinusRect = { x: LOGICAL_WIDTH - 240, y: 24, w: 36, h: 32 };
     this.scalePlusRect = { x: LOGICAL_WIDTH - 104, y: 24, w: 36, h: 32 };
   }
@@ -39,6 +40,7 @@ export class PlayingState {
     this.elapsed = 0;
     this.timeLimit = this.level === 1 ? 90 : 75;
     this.requiredAccuracy = this.level === 1 ? 70 : 80;
+    this.successTimer = 0;
     this.nearbyStation = null;
     this.activePantograph = null;
 
@@ -94,6 +96,23 @@ export class PlayingState {
   }
 
   update(dt) {
+    if (this.successTimer > 0) {
+      this.successTimer -= dt;
+      this.environment.update(dt);
+      this.pendulumChime.update(dt, null);
+      if (this.successTimer <= 0) {
+        const timeBonus = Math.max(0, Math.round((this.timeLimit - this.elapsed) * 15));
+        const score = Math.round(this.blueprintTracer.accuracy * 10 + timeBonus);
+        this.app.stateManager.setState(GAME_STATES.WIN, {
+          level: this.level,
+          accuracy: this.blueprintTracer.accuracy,
+          elapsed: this.elapsed,
+          score,
+        });
+      }
+      return;
+    }
+
     this.elapsed += dt;
     this.environment.update(dt);
     this.pendulumChime.update(dt, this.app.audio);
@@ -184,9 +203,9 @@ export class PlayingState {
     }
 
     if (this.blueprintTracer.completed) {
-      this.app.audio.playChime();
       if (this.blueprintTracer.accuracy >= this.requiredAccuracy) {
-        stateManager.setState(GAME_STATES.WIN, { level: this.level });
+        this.app.audio.playChime();
+        this.successTimer = 1.4;
       } else {
         stateManager.setState(GAME_STATES.GAME_OVER, { level: this.level });
       }
@@ -237,6 +256,19 @@ export class PlayingState {
     this.player.render(ctx);
     this.hud.render(ctx, this);
     this.tutorial.render(ctx, this.level);
+
+    // Completed blueprint illumination & success animation
+    if (this.successTimer > 0) {
+      const pulse = Math.sin((1.4 - this.successTimer) * Math.PI);
+      ctx.save();
+      ctx.fillStyle = `rgba(224, 184, 76, ${(pulse * 0.22).toFixed(3)})`;
+      ctx.fillRect(170, 122, LOGICAL_WIDTH - 340, 445);
+      ctx.fillStyle = THEME.verdigris;
+      ctx.font = 'bold 34px Georgia, serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('BLUEPRINT ILLUMINATED!', LOGICAL_WIDTH / 2, 340);
+      ctx.restore();
+    }
   }
 
   _drawPantographLinkage(ctx, st) {

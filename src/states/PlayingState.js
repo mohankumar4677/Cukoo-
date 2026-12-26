@@ -3,6 +3,7 @@ import { Player } from '../entities/Player.js';
 import { BlueprintTracer } from '../mechanics/BlueprintTracer.js';
 import { Pantograph } from '../mechanics/Pantograph.js';
 import { PendulumChime } from '../mechanics/PendulumChime.js';
+import { TemperatureCycle } from '../mechanics/TemperatureCycle.js';
 import { Collision } from '../physics/Collision.js';
 import { AtticEnvironment } from '../rendering/AtticEnvironment.js';
 import { drawBrassButton } from '../rendering/WorkshopTheme.js';
@@ -21,6 +22,7 @@ export class PlayingState {
     this.pantograph = null;
     this.pendulumChime = null;
     this.blueprintTracer = null;
+    this.temperatureCycle = null;
     this.scaleMinusRect = { x: LOGICAL_WIDTH - 240, y: 24, w: 36, h: 32 };
     this.scalePlusRect = { x: LOGICAL_WIDTH - 104, y: 24, w: 36, h: 32 };
   }
@@ -52,6 +54,7 @@ export class PlayingState {
     });
 
     this.blueprintTracer = new BlueprintTracer(this.level, 485, 390);
+    this.temperatureCycle = new TemperatureCycle();
 
     // Solid environmental objects (left & right mechanical workbenches)
     this.solidObjects = [
@@ -86,7 +89,14 @@ export class PlayingState {
     this.elapsed += dt;
     this.environment.update(dt);
     this.pendulumChime.update(dt, this.app.audio);
+    this.temperatureCycle.update(dt);
+    this.temperatureCycle.applyToPantograph(this.pantograph, 230);
     const { input, stateManager, canvas } = this.app;
+
+    if (input.wasKeyPressed('KeyR') && this.temperatureCycle.needsRecalibration) {
+      this.temperatureCycle.recalibrate();
+      this.app.audio.playClick();
+    }
 
     if (input.wasKeyPressed('Escape') || input.wasKeyPressed('KeyP')) {
       stateManager.setState(GAME_STATES.PAUSED);
@@ -190,11 +200,13 @@ export class PlayingState {
 
   render(ctx) {
     this.environment.render(ctx);
+    this.temperatureCycle.renderEnvironmentTint(ctx);
 
     // Central two-node pantograph & miniature blueprint on the wall
     this.blueprintTracer.render(ctx, this.pantograph);
     this.pantograph.render(ctx);
     this.pendulumChime.render(ctx);
+    this.temperatureCycle.renderGauge(ctx);
 
     // Render pantograph station indicators & active linkage arms
     for (const st of this.stations) {

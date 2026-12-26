@@ -1,6 +1,7 @@
 import { GAME_STATES, LOGICAL_WIDTH, LOGICAL_HEIGHT, THEME } from '../config.js';
 import { Player } from '../entities/Player.js';
 import { Pantograph } from '../mechanics/Pantograph.js';
+import { PendulumChime } from '../mechanics/PendulumChime.js';
 import { Collision } from '../physics/Collision.js';
 import { AtticEnvironment } from '../rendering/AtticEnvironment.js';
 import { drawBrassButton } from '../rendering/WorkshopTheme.js';
@@ -17,6 +18,7 @@ export class PlayingState {
     this.nearbyStation = null;
     this.activePantograph = null;
     this.pantograph = null;
+    this.pendulumChime = null;
     this.scaleMinusRect = { x: LOGICAL_WIDTH - 240, y: 24, w: 36, h: 32 };
     this.scalePlusRect = { x: LOGICAL_WIDTH - 104, y: 24, w: 36, h: 32 };
   }
@@ -38,6 +40,13 @@ export class PlayingState {
       scale: 1.8,
       armLength1: 230,
       armLength2: 230,
+    });
+
+    this.pendulumChime = new PendulumChime({
+      pivotX: LOGICAL_WIDTH / 2,
+      pivotY: 106,
+      length: 145,
+      speed: 1.8,
     });
 
     // Solid environmental objects (left & right mechanical workbenches)
@@ -72,6 +81,7 @@ export class PlayingState {
   update(dt) {
     this.elapsed += dt;
     this.environment.update(dt);
+    this.pendulumChime.update(dt, this.app.audio);
     const { input, stateManager, canvas } = this.app;
 
     if (input.wasKeyPressed('Escape') || input.wasKeyPressed('KeyP')) {
@@ -171,6 +181,7 @@ export class PlayingState {
 
     // Central two-node pantograph on the blueprint wall
     this.pantograph.render(ctx);
+    this.pendulumChime.render(ctx);
 
     // Render pantograph station indicators & active linkage arms
     for (const st of this.stations) {
